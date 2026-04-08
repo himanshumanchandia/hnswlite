@@ -1,0 +1,165 @@
+"""A compact, educational implementation of HNSW for cosine or L2 search."""
+from __future__ import annotations
+
+import heapq
+import math
+from dataclasses import dataclass, field
+from typing import Iterable
+
+import numpy as np
+
+
+@dataclass
+class Node:
+    vector: np.ndarray
+    level: int
+    neighbors: list[set[int]] = field(default_factory=list)
+
+
+class HNSW:
+    """Hierarchical Navigable Small World approximate nearest-neighbor index.
+
+    IDs are insertion-order integers. Vectors are stored as float32. The index
+    supports L2 distance and cosine distance (1 - cosine similarity).
+    """
+
+    def __init__(self, dim: int, *, M: int = 16, ef_construction: int = 200,
+                 ef_search: int = 50, metric: str = "l2", seed: int = 42):
+        if dim <= 0 or M < 2 or ef_construction < M or ef_search < 1:
+            raise ValueError("Require dim>0, M>=2, ef_construction>=M, ef_search>=1")
+        if metric not in {"l2", "cosine"}:
+            raise ValueError("metric must be 'l2' or 'cosine'")
+        self.dim = dim
+        self.M = M
+        self.M0 = 2 * M
+        self.ef_construction = ef_construction
+        self.ef_search = ef_search
+        self.metric = metric
+        self._rng = np.random.default_rng(seed)
+        self.nodes: list[Node] = []
+        self.entry_point: int | None = None
+        self.max_level = -1
+
+    def __len__(self) -> int:
+        return len(self.nodes)
+
+    def _distance(self, a: np.ndarray, b: np.ndarray) -> float:
+        if self.metric == "l2":
+            delta = a - b
+            return float(np.dot(delta, delta))
+        denom = float(np.linalg.norm(a) * np.linalg.norm(b))
+        if denom == 0.0:
+            return 1.0 if denom == 0.0 and np.any(a != b) else 0.0
+        return 1.0 - float(np.dot(a, b) / denom)
+
+    def _random_level(self) -> int:
+        return int(-math.log(max(float(self._rng.random()), 1e-15)) / math.log(self.M))
+
+    def _greedy(self, query: np.ndarray, current: int, level: int) -> int:
+        current_dist = self._distance(query, self.nodes[current].vector)
+        changed = True
+        while changed:
+            changed = False
+            for neighbor in self.nodes[current].neighbors[level]:
+                d = self._distance(query, self.nodes[neighbor].vector)
+                if d < current_dist:
+                    current, current_dist, changed = neighbor, d, True
+        return current
+
+    def _search_layer(self, query: np.ndarray, entries: Iterable[int], ef: int,
+                      level: int) -> list[tuple[float, int]]:
+        visited: set[int] = set()
+        candidates: list[tuple[float, int]] = []  # min heap
+        best: list[tuple[float, int]] = []        # max heap via negative distance
+        for entry in entries:
+            d = self._distance(query, self.nodes[entry].vector)
+            heapq.heappush(candidates, (d, entry))
+            heapq.heappush(best, (-d, entry))
+            visited.add(entry)
+        while candidates:
+            dist, current = heapq.heappop(candidates)
+            worst_best = -best[0][0]
+            if len(best) >= ef and dist > worst_best:
+                break
+            for neighbor in self.nodes[current].neighbors[level]:
+                if neighbor in visited:
+                    continue
+                visited.add(neighbor)
+                d = self._distance(query, self.nodes[neighbor].vector)
+                if len(best) < ef or d < -best[0][0]:
+                    heapq.heappush(candidates, (d, neighbor))
+                    heapq.heappush(best, (-d, neighbor))
+                    if len(best) > ef:
+                        heapq.heappop(best)
+        return sorted([(-d, idx) for d, idx in best])
+
+    def _select_neighbors(self, query: np.ndarray, candidates: list[tuple[float, int]],
+                          limit: int) -> list[int]:
+        # Simple nearest-first selection. HNSW's diversity heuristic can be
+        # added here; this version keeps the implementation easy to inspect.
+        return [idx for _, idx in sorted(candidates)[:limit]]
+
+    def _connect(self, node_id: int, candidates: list[tuple[float, int]], level: int) -> None:
+        limit = self.M0 if level == 0 else self.M
+        selected = self._select_neighbors(self.nodes[node_id].vector, candidates, limit)
+        self.nodes[node_id].neighbors[level].update(selected)
+        for neighbor_id in selected:
+            links = self.nodes[neighbor_id].neighbors[level]
+            links.add(node_id)
+            if len(links) > limit:
+                ranked = sorted((self._distance(self.nodes[neighbor_id].vector,
+                                                self.nodes[j].vector), j) for j in links)
+                keep = {j for _, j in ranked[:limit]}
+                links.intersection_update(keep)
+
+    def add(self, vector: np.ndarray | list[float]) -> int:
+        v = np.asarray(vector, dtype=np.float32).reshape(-1)
+        if v.shape[0] != self.dim:
+            raise ValueError(f"expected vector dimension {self.dim}, got {v.shape[0]}")
+        if not np.all(np.isfinite(v)):
+            raise ValueError("vectors must contain only finite values")
+        v = v.copy()
+        level = self._random_level()
+        node_id = len(self.nodes)
+        self.nodes.append(Node(v, level, [set() for _ in range(level + 1)]))
+        if self.entry_point is None:
+            self.entry_point, self.max_level = node_id, level
+            return node_id
+
+        entry = self.entry_point
+        for layer in range(self.max_level, level, -1):
+            entry = self._greedy(v, entry, layer)
+        for layer in range(min(level, self.max_level), -1, -1):
+            candidates = self._search_layer(v, [entry], self.ef_construction, layer)
+            self._connect(node_id, candidates, layer)
+            if candidates:
+                entry = candidates[0][1]
+        if level > self.max_level:
+            self.entry_point, self.max_level = node_id, level
+        return node_id
+
+    def add_items(self, vectors: np.ndarray) -> list[int]:
+        arr = np.asarray(vectors, dtype=np.float32)
+        if arr.ndim != 2 or arr.shape[1] != self.dim:
+            raise ValueError(f"expected a 2D array with shape (n, {self.dim})")
+        return [self.add(row) for row in arr]
+
+    def query(self, vector: np.ndarray | list[float], k: int = 10,
+              *, ef_search: int | None = None) -> list[tuple[int, float]]:
+        if not self.nodes:
+            return []
+        q = np.asarray(vector, dtype=np.float32).reshape(-1)
+        if q.shape[0] != self.dim:
+            raise ValueError(f"expected query dimension {self.dim}, got {q.shape[0]}")
+        if k <= 0:
+            raise ValueError("k must be positive")
+        entry = self.entry_point
+        assert entry is not None
+        for layer in range(self.max_level, 0, -1):
+            entry = self._greedy(q, entry, layer)
+        ef = max(k, ef_search if ef_search is not None else self.ef_search)
+        results = self._search_layer(q, [entry], ef, 0)
+        return [(idx, dist) for dist, idx in results[:k]]
+
+    def get_vector(self, item_id: int) -> np.ndarray:
+        return self.nodes[item_id].vector.copy()
