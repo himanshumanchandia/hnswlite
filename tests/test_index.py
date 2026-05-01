@@ -24,3 +24,9 @@ class IndexTests(unittest.TestCase):
     def test_nonfinite_insert(self):
         with self.assertRaises(ValueError):
             HNSW(2).add([float("nan"), 1])
+
+    def test_nonfinite_query(self):
+        index = HNSW(2)
+        index.add([0, 1])
+        with self.assertRaises(ValueError):
+            index.query([np.inf, 1])

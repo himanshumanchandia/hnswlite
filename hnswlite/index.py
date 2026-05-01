@@ -149,6 +149,8 @@ class HNSW:
         if not self.nodes:
             return []
         q = np.asarray(vector, dtype=np.float32).reshape(-1)
+        if not np.all(np.isfinite(q)):
+            raise ValueError("query vectors must contain only finite values")
         if q.shape[0] != self.dim:
             raise ValueError(f"expected query dimension {self.dim}, got {q.shape[0]}")
         if k <= 0:
