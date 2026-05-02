@@ -30,3 +30,7 @@ class IndexTests(unittest.TestCase):
         index.add([0, 1])
         with self.assertRaises(ValueError):
             index.query([np.inf, 1])
+
+    def test_reject_nested_vector(self):
+        with self.assertRaises(ValueError):
+            HNSW(2).add([[1, 2]])

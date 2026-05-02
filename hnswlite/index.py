@@ -113,9 +113,7 @@ class HNSW:
                 links.intersection_update(keep)
 
     def add(self, vector: np.ndarray | list[float]) -> int:
-        v = np.asarray(vector, dtype=np.float32).reshape(-1)
-        if v.shape[0] != self.dim:
-            raise ValueError(f"expected vector dimension {self.dim}, got {v.shape[0]}")
+        v = self._validate_vector(vector)
         if not np.all(np.isfinite(v)):
             raise ValueError("vectors must contain only finite values")
         v = v.copy()
@@ -148,11 +146,7 @@ class HNSW:
               *, ef_search: int | None = None) -> list[tuple[int, float]]:
         if not self.nodes:
             return []
-        q = np.asarray(vector, dtype=np.float32).reshape(-1)
-        if not np.all(np.isfinite(q)):
-            raise ValueError("query vectors must contain only finite values")
-        if q.shape[0] != self.dim:
-            raise ValueError(f"expected query dimension {self.dim}, got {q.shape[0]}")
+        q = self._validate_vector(vector)
         if k <= 0:
             raise ValueError("k must be positive")
         entry = self.entry_point
@@ -165,3 +159,11 @@ class HNSW:
 
     def get_vector(self, item_id: int) -> np.ndarray:
         return self.nodes[item_id].vector.copy()
+
+    def _validate_vector(self, vector):
+        arr = np.asarray(vector, dtype=np.float32)
+        if arr.shape != (self.dim,):
+            raise ValueError(f"expected a vector with shape ({self.dim},), got {arr.shape}")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError("vectors must contain only finite values")
+        return arr
