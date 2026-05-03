@@ -144,11 +144,11 @@ class HNSW:
 
     def query(self, vector: np.ndarray | list[float], k: int = 10,
               *, ef_search: int | None = None) -> list[tuple[int, float]]:
-        if not self.nodes:
-            return []
         q = self._validate_vector(vector)
         if k <= 0:
             raise ValueError("k must be positive")
+        if not self.nodes:
+            return []
         entry = self.entry_point
         assert entry is not None
         for layer in range(self.max_level, 0, -1):

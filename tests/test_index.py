@@ -34,3 +34,7 @@ class IndexTests(unittest.TestCase):
     def test_reject_nested_vector(self):
         with self.assertRaises(ValueError):
             HNSW(2).add([[1, 2]])
+
+    def test_empty_index_still_validates(self):
+        with self.assertRaises(ValueError):
+            HNSW(2).query([1])
