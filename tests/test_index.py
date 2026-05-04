@@ -38,3 +38,9 @@ class IndexTests(unittest.TestCase):
     def test_empty_index_still_validates(self):
         with self.assertRaises(ValueError):
             HNSW(2).query([1])
+
+    def test_invalid_search_parameters(self):
+        index = HNSW(2)
+        for kwargs in ({"k": 0}, {"k": 2.5}, {"ef_search": 0}):
+            with self.assertRaises(ValueError):
+                index.query([0, 0], **kwargs)

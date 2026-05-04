@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import heapq
 import math
+from numbers import Integral
 from dataclasses import dataclass, field
 from typing import Iterable
 
@@ -25,6 +26,8 @@ class HNSW:
 
     def __init__(self, dim: int, *, M: int = 16, ef_construction: int = 200,
                  ef_search: int = 50, metric: str = "l2", seed: int = 42):
+        if any(isinstance(v, bool) or not isinstance(v, Integral) for v in (dim, M, ef_construction, ef_search)):
+            raise ValueError("index parameters must be integers")
         if dim <= 0 or M < 2 or ef_construction < M or ef_search < 1:
             raise ValueError("Require dim>0, M>=2, ef_construction>=M, ef_search>=1")
         if metric not in {"l2", "cosine"}:
@@ -145,8 +148,10 @@ class HNSW:
     def query(self, vector: np.ndarray | list[float], k: int = 10,
               *, ef_search: int | None = None) -> list[tuple[int, float]]:
         q = self._validate_vector(vector)
-        if k <= 0:
-            raise ValueError("k must be positive")
+        if isinstance(k, bool) or not isinstance(k, Integral) or k <= 0:
+            raise ValueError("k must be a positive integer")
+        if ef_search is not None and (isinstance(ef_search, bool) or not isinstance(ef_search, Integral) or ef_search < 1):
+            raise ValueError("ef_search must be a positive integer")
         if not self.nodes:
             return []
         entry = self.entry_point
