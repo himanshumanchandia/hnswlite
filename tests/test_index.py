@@ -44,3 +44,13 @@ class IndexTests(unittest.TestCase):
         for kwargs in ({"k": 0}, {"k": 2.5}, {"ef_search": 0}):
             with self.assertRaises(ValueError):
                 index.query([0, 0], **kwargs)
+
+    def test_get_vector_is_defensive(self):
+        index = HNSW(2)
+        value = np.array([1, 2], dtype=np.float32)
+        index.add(value)
+        value[:] = 0
+        index.get_vector(0)[:] = 9
+        np.testing.assert_array_equal(index.get_vector(0), [1, 2])
+        with self.assertRaises(IndexError):
+            index.get_vector(-1)

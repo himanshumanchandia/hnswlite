@@ -163,6 +163,8 @@ class HNSW:
         return [(idx, dist) for dist, idx in results[:k]]
 
     def get_vector(self, item_id: int) -> np.ndarray:
+        if isinstance(item_id, bool) or not isinstance(item_id, Integral) or not 0 <= item_id < len(self):
+            raise IndexError("item ID is out of range")
         return self.nodes[item_id].vector.copy()
 
     def _validate_vector(self, vector):
