@@ -54,3 +54,9 @@ class IndexTests(unittest.TestCase):
         np.testing.assert_array_equal(index.get_vector(0), [1, 2])
         with self.assertRaises(IndexError):
             index.get_vector(-1)
+
+    def test_invalid_batch_does_not_mutate_index(self):
+        index = HNSW(2)
+        with self.assertRaises(ValueError):
+            index.add_items([[1, 2], [np.nan, 3]])
+        self.assertEqual(len(index), 0)

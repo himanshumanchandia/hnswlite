@@ -143,6 +143,8 @@ class HNSW:
         arr = np.asarray(vectors, dtype=np.float32)
         if arr.ndim != 2 or arr.shape[1] != self.dim:
             raise ValueError(f"expected a 2D array with shape (n, {self.dim})")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError("batch contains non-finite values")
         return [self.add(row) for row in arr]
 
     def query(self, vector: np.ndarray | list[float], k: int = 10,
