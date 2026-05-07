@@ -60,3 +60,8 @@ class IndexTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             index.add_items([[1, 2], [np.nan, 3]])
         self.assertEqual(len(index), 0)
+
+    def test_zero_cosine_distance(self):
+        index = HNSW(2, metric="cosine")
+        index.add_items([[0, 0], [1, 0]])
+        self.assertEqual(index.query([0, 0], 2), [(0, 0.0), (1, 1.0)])

@@ -52,8 +52,8 @@ class HNSW:
             return float(np.dot(delta, delta))
         denom = float(np.linalg.norm(a) * np.linalg.norm(b))
         if denom == 0.0:
-            return 1.0 if denom == 0.0 and np.any(a != b) else 0.0
-        return 1.0 - float(np.dot(a, b) / denom)
+            return 1.0 if np.any(a != b) else 0.0
+        return 1.0 - float(np.clip(np.dot(a, b) / denom, -1.0, 1.0))
 
     def _random_level(self) -> int:
         return int(-math.log(max(float(self._rng.random()), 1e-15)) / math.log(self.M))
