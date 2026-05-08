@@ -47,6 +47,9 @@ class HNSW:
         return len(self.nodes)
 
     def _distance(self, a: np.ndarray, b: np.ndarray) -> float:
+        # Promote before arithmetic so finite float32 extremes cannot overflow.
+        a = a.astype(np.float64, copy=False)
+        b = b.astype(np.float64, copy=False)
         if self.metric == "l2":
             delta = a - b
             return float(np.dot(delta, delta))

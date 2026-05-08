@@ -65,3 +65,8 @@ class IndexTests(unittest.TestCase):
         index = HNSW(2, metric="cosine")
         index.add_items([[0, 0], [1, 0]])
         self.assertEqual(index.query([0, 0], 2), [(0, 0.0), (1, 1.0)])
+
+    def test_large_vectors_have_finite_distance(self):
+        index = HNSW(2)
+        index.add([1e30, 0])
+        self.assertTrue(np.isfinite(index.query([-1e30, 0])[0][1]))
