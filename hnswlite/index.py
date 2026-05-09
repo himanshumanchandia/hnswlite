@@ -66,7 +66,7 @@ class HNSW:
         changed = True
         while changed:
             changed = False
-            for neighbor in self.nodes[current].neighbors[level]:
+            for neighbor in sorted(self.nodes[current].neighbors[level]):
                 d = self._distance(query, self.nodes[neighbor].vector)
                 if d < current_dist:
                     current, current_dist, changed = neighbor, d, True
@@ -80,24 +80,24 @@ class HNSW:
         for entry in entries:
             d = self._distance(query, self.nodes[entry].vector)
             heapq.heappush(candidates, (d, entry))
-            heapq.heappush(best, (-d, entry))
+            heapq.heappush(best, (-d, -entry))
             visited.add(entry)
         while candidates:
             dist, current = heapq.heappop(candidates)
             worst_best = -best[0][0]
             if len(best) >= ef and dist > worst_best:
                 break
-            for neighbor in self.nodes[current].neighbors[level]:
+            for neighbor in sorted(self.nodes[current].neighbors[level]):
                 if neighbor in visited:
                     continue
                 visited.add(neighbor)
                 d = self._distance(query, self.nodes[neighbor].vector)
-                if len(best) < ef or d < -best[0][0]:
+                if len(best) < ef or (d, neighbor) < (-best[0][0], -best[0][1]):
                     heapq.heappush(candidates, (d, neighbor))
-                    heapq.heappush(best, (-d, neighbor))
+                    heapq.heappush(best, (-d, -neighbor))
                     if len(best) > ef:
                         heapq.heappop(best)
-        return sorted([(-d, idx) for d, idx in best])
+        return sorted([(-d, -idx) for d, idx in best])
 
     def _select_neighbors(self, query: np.ndarray, candidates: list[tuple[float, int]],
                           limit: int) -> list[int]:
