@@ -77,11 +77,13 @@ class HNSW:
         visited: set[int] = set()
         candidates: list[tuple[float, int]] = []  # min heap
         best: list[tuple[float, int]] = []        # max heap via negative distance
-        for entry in entries:
+        for entry in dict.fromkeys(entries):
             d = self._distance(query, self.nodes[entry].vector)
             heapq.heappush(candidates, (d, entry))
             heapq.heappush(best, (-d, -entry))
             visited.add(entry)
+            if len(best) > ef:
+                heapq.heappop(best)
         while candidates:
             dist, current = heapq.heappop(candidates)
             worst_best = -best[0][0]
