@@ -25,7 +25,8 @@ class HNSW:
     """
 
     def __init__(self, dim: int, *, M: int = 16, ef_construction: int = 200,
-                 ef_search: int = 50, metric: str = "l2", seed: int = 42):
+                 ef_search: int = 50, metric: str = "l2", seed: int = 42,
+                 selection: str = "diverse"):
         if any(isinstance(v, bool) or not isinstance(v, Integral) for v in (dim, M, ef_construction, ef_search)):
             raise ValueError("index parameters must be integers")
         if dim <= 0 or M < 2 or ef_construction < M or ef_search < 1:
@@ -38,6 +39,9 @@ class HNSW:
         self.ef_construction = ef_construction
         self.ef_search = ef_search
         self.metric = metric
+        if selection not in {"nearest", "diverse"}:
+            raise ValueError("selection must be nearest or diverse")
+        self.selection = selection
         self._rng = np.random.default_rng(seed)
         self.nodes: list[Node] = []
         self.entry_point: int | None = None
@@ -103,9 +107,19 @@ class HNSW:
 
     def _select_neighbors(self, query: np.ndarray, candidates: list[tuple[float, int]],
                           limit: int) -> list[int]:
-        # Simple nearest-first selection. HNSW's diversity heuristic can be
-        # added here; this version keeps the implementation easy to inspect.
-        return [idx for _, idx in sorted(candidates)[:limit]]
+        ordered = sorted(candidates)
+        if self.selection == "nearest":
+            return [idx for _, idx in ordered[:limit]]
+        selected, rejected = [], []
+        for distance, idx in ordered:
+            vector = self.nodes[idx].vector
+            if all(self._distance(vector, self.nodes[j].vector) >= distance for j in selected):
+                selected.append(idx)
+                if len(selected) == limit:
+                    break
+            else:
+                rejected.append(idx)
+        return (selected + rejected)[:limit]
 
     def _connect(self, node_id: int, candidates: list[tuple[float, int]], level: int) -> None:
         limit = self.M0 if level == 0 else self.M

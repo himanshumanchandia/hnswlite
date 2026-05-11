@@ -75,3 +75,8 @@ class IndexTests(unittest.TestCase):
         index = HNSW(2, M=4)
         index.add_items(np.zeros((6, 2)))
         self.assertEqual(index.query([0, 0], 3), [(0, 0.0), (1, 0.0), (2, 0.0)])
+
+    def test_diverse_selection_keeps_different_directions(self):
+        index = HNSW(2, M=2, selection="diverse")
+        index.add_items([[1, 0], [2, 0], [0, 3]])
+        self.assertEqual(index._select_neighbors(np.zeros(2), [(1, 0), (4, 1), (9, 2)], 2), [0, 2])
