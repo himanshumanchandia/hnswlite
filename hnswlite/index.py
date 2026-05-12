@@ -131,7 +131,7 @@ class HNSW:
             if len(links) > limit:
                 ranked = sorted((self._distance(self.nodes[neighbor_id].vector,
                                                 self.nodes[j].vector), j) for j in links)
-                keep = {j for _, j in ranked[:limit]}
+                keep = set(self._select_neighbors(self.nodes[neighbor_id].vector, ranked, limit))
                 links.intersection_update(keep)
 
     def add(self, vector: np.ndarray | list[float]) -> int:

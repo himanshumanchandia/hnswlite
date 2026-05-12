@@ -80,3 +80,10 @@ class IndexTests(unittest.TestCase):
         index = HNSW(2, M=2, selection="diverse")
         index.add_items([[1, 0], [2, 0], [0, 3]])
         self.assertEqual(index._select_neighbors(np.zeros(2), [(1, 0), (4, 1), (9, 2)], 2), [0, 2])
+
+    def test_degree_limits(self):
+        index = HNSW(4, M=3, ef_construction=20)
+        index.add_items(np.random.default_rng(4).normal(size=(80, 4)))
+        for node in index.nodes:
+            for level, links in enumerate(node.neighbors):
+                self.assertLessEqual(len(links), 6 if level == 0 else 3)
