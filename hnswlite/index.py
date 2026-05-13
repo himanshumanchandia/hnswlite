@@ -149,11 +149,12 @@ class HNSW:
         entry = self.entry_point
         for layer in range(self.max_level, level, -1):
             entry = self._greedy(v, entry, layer)
+        entries = [entry]
         for layer in range(min(level, self.max_level), -1, -1):
-            candidates = self._search_layer(v, [entry], self.ef_construction, layer)
+            candidates = self._search_layer(v, entries, self.ef_construction, layer)
             self._connect(node_id, candidates, layer)
             if candidates:
-                entry = candidates[0][1]
+                entries = [candidate_id for _, candidate_id in candidates]
         if level > self.max_level:
             self.entry_point, self.max_level = node_id, level
         return node_id
