@@ -136,11 +136,11 @@ class HNSW:
 
     def add(self, vector: np.ndarray | list[float]) -> int:
         v = self._validate_vector(vector)
-        if not np.all(np.isfinite(v)):
-            raise ValueError("vectors must contain only finite values")
         v = v.copy()
         level = self._random_level()
         node_id = len(self.nodes)
+        # Read-only vector storage prevents accidental internal mutations.
+        v.flags.writeable = False
         self.nodes.append(Node(v, level, [set() for _ in range(level + 1)]))
         if self.entry_point is None:
             self.entry_point, self.max_level = node_id, level
