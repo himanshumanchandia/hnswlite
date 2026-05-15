@@ -196,3 +196,12 @@ class HNSW:
         if not np.all(np.isfinite(arr)):
             raise ValueError("vectors must contain only finite values")
         return arr
+
+    def query_items(self, vectors, k=10, *, ef_search=None):
+        """Search a matrix of queries; return one ranked list per row."""
+        arr = np.asarray(vectors, dtype=np.float32)
+        if arr.ndim != 2 or arr.shape[1] != self.dim:
+            raise ValueError(f"expected query matrix with {self.dim} columns")
+        if not np.all(np.isfinite(arr)):
+            raise ValueError("query matrix contains non-finite values")
+        return [self.query(row, k, ef_search=ef_search) for row in arr]

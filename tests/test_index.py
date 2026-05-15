@@ -87,3 +87,9 @@ class IndexTests(unittest.TestCase):
         for node in index.nodes:
             for level, links in enumerate(node.neighbors):
                 self.assertLessEqual(len(links), 6 if level == 0 else 3)
+
+    def test_batch_query_matches_individual_search(self):
+        index = HNSW(2)
+        index.add_items([[0, 1], [2, 3], [4, 5]])
+        q = [[0, 0], [3, 3]]
+        self.assertEqual(index.query_items(q, 2), [index.query(row, 2) for row in q])
