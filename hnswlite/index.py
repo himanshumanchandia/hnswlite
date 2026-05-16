@@ -205,3 +205,13 @@ class HNSW:
         if not np.all(np.isfinite(arr)):
             raise ValueError("query matrix contains non-finite values")
         return [self.query(row, k, ef_search=ef_search) for row in arr]
+
+    def stats(self):
+        """Return graph counts, degree and vector storage size."""
+        level_counts = [sum(n.level >= layer for n in self.nodes)
+                        for layer in range(self.max_level + 1)]
+        links = [sum(len(n.neighbors[layer]) for n in self.nodes if n.level >= layer)
+                 for layer in range(self.max_level + 1)]
+        return {"size": len(self), "dimension": self.dim, "max_level": self.max_level,
+                "nodes_per_layer": level_counts, "links_per_layer": links,
+                "vector_bytes": sum(n.vector.nbytes for n in self.nodes)}

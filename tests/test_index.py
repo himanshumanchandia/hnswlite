@@ -93,3 +93,10 @@ class IndexTests(unittest.TestCase):
         index.add_items([[0, 1], [2, 3], [4, 5]])
         q = [[0, 0], [3, 3]]
         self.assertEqual(index.query_items(q, 2), [index.query(row, 2) for row in q])
+
+    def test_stats(self):
+        index = HNSW(3)
+        index.add_items(np.ones((4, 3)))
+        stats = index.stats()
+        self.assertEqual(stats["nodes_per_layer"][0], 4)
+        self.assertEqual(stats["vector_bytes"], 48)
