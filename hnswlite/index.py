@@ -215,3 +215,23 @@ class HNSW:
         return {"size": len(self), "dimension": self.dim, "max_level": self.max_level,
                 "nodes_per_layer": level_counts, "links_per_layer": links,
                 "vector_bytes": sum(n.vector.nbytes for n in self.nodes)}
+
+    def validate_graph(self):
+        """Raise ValueError if graph structure is inconsistent."""
+        if not self.nodes:
+            if self.entry_point is not None or self.max_level != -1:
+                raise ValueError("invalid empty graph")
+            return
+        if self.entry_point is None or not 0 <= self.entry_point < len(self):
+            raise ValueError("invalid entry point")
+        if self.max_level != max(n.level for n in self.nodes) or self.nodes[self.entry_point].level != self.max_level:
+            raise ValueError("invalid maximum graph level")
+        for i, node in enumerate(self.nodes):
+            if len(node.neighbors) != node.level + 1:
+                raise ValueError("invalid node layer count")
+            for layer, links in enumerate(node.neighbors):
+                if len(links) > (self.M0 if layer == 0 else self.M):
+                    raise ValueError("degree exceeds limit")
+                for j in links:
+                    if j == i or not 0 <= j < len(self) or self.nodes[j].level < layer:
+                        raise ValueError("invalid graph edge")

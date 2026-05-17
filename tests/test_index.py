@@ -100,3 +100,11 @@ class IndexTests(unittest.TestCase):
         stats = index.stats()
         self.assertEqual(stats["nodes_per_layer"][0], 4)
         self.assertEqual(stats["vector_bytes"], 48)
+
+    def test_graph_validation_detects_self_loop(self):
+        index = HNSW(2)
+        index.add([1, 2])
+        index.validate_graph()
+        index.nodes[0].neighbors[0].add(0)
+        with self.assertRaises(ValueError):
+            index.validate_graph()
