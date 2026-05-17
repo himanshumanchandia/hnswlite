@@ -235,3 +235,8 @@ class HNSW:
                 for j in links:
                     if j == i or not 0 <= j < len(self) or self.nodes[j].level < layer:
                         raise ValueError("invalid graph edge")
+
+    def save(self, path):
+        """Write the graph and vectors to a compressed NumPy archive."""
+        from .storage import save_index
+        save_index(self, path)
