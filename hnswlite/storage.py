@@ -16,3 +16,25 @@ def save_index(index, path):
             "links": [[sorted(layer) for layer in n.neighbors] for n in index.nodes]}
     with open(path, "wb") as stream:
         np.savez_compressed(stream, vectors=vectors, metadata=json.dumps(meta))
+
+
+def load_index(path, cls):
+    from .index import Node
+    with np.load(path, allow_pickle=False) as archive:
+        vectors = archive["vectors"]
+        meta = json.loads(archive["metadata"].item())
+    if meta["version"] != FORMAT_VERSION:
+        raise ValueError("unsupported index version")
+    index = cls(meta["dim"], M=meta["M"], ef_construction=meta["ef_construction"],
+                ef_search=meta["ef_search"], metric=meta["metric"], selection=meta["selection"])
+    if vectors.ndim != 2 or vectors.shape != (len(meta["links"]), index.dim):
+        raise ValueError("stored vector shape does not match metadata")
+    for vector, layers in zip(vectors, meta["links"]):
+        vector = index._validate_vector(vector).copy()
+        vector.flags.writeable = False
+        index.nodes.append(Node(vector, len(layers) - 1, [set(layer) for layer in layers]))
+    index.entry_point = meta["entry_point"]
+    index.max_level = meta["max_level"]
+    index._rng.bit_generator.state = meta["rng_state"]
+    index.validate_graph()
+    return index

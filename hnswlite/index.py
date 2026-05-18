@@ -240,3 +240,9 @@ class HNSW:
         """Write the graph and vectors to a compressed NumPy archive."""
         from .storage import save_index
         save_index(self, path)
+
+    @classmethod
+    def load(cls, path):
+        """Restore an index saved with save()."""
+        from .storage import load_index
+        return load_index(path, cls)
