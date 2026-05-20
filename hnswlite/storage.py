@@ -1,5 +1,8 @@
 """Versioned, non-pickle index storage."""
 import json
+import os
+import tempfile
+from pathlib import Path
 import numpy as np
 
 FORMAT_VERSION = 1
@@ -14,8 +17,16 @@ def save_index(index, path):
             "entry_point": index.entry_point, "max_level": index.max_level,
             "rng_state": index._rng.bit_generator.state,
             "links": [[sorted(layer) for layer in n.neighbors] for n in index.nodes]}
-    with open(path, "wb") as stream:
-        np.savez_compressed(stream, vectors=vectors, metadata=json.dumps(meta))
+    target = Path(path)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+            temp = Path(stream.name)
+            np.savez_compressed(stream, vectors=vectors, metadata=json.dumps(meta))
+        os.replace(temp, target)
+    finally:
+        if temp is not None and temp.exists():
+            temp.unlink()
 
 
 def load_index(path, cls):
