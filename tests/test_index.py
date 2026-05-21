@@ -108,3 +108,12 @@ class IndexTests(unittest.TestCase):
         index.nodes[0].neighbors[0].add(0)
         with self.assertRaises(ValueError):
             index.validate_graph()
+
+    def test_vectorized_distances_match_scalar(self):
+        for metric in ("l2", "cosine"):
+            index = HNSW(2, metric=metric)
+            index.add_items([[0, 0], [1, 2], [-1, -2]])
+            for q in ([0, 0], [4, 3]):
+                query = np.asarray(q)
+                np.testing.assert_allclose(index._distances(query, [0, 1, 2]),
+                    [index._distance(query, n.vector) for n in index.nodes], atol=1e-12)

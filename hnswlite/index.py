@@ -93,11 +93,10 @@ class HNSW:
             worst_best = -best[0][0]
             if len(best) >= ef and dist > worst_best:
                 break
-            for neighbor in sorted(self.nodes[current].neighbors[level]):
-                if neighbor in visited:
-                    continue
-                visited.add(neighbor)
-                d = self._distance(query, self.nodes[neighbor].vector)
+            neighbors = sorted(self.nodes[current].neighbors[level] - visited)
+            visited.update(neighbors)
+            for neighbor, d in zip(neighbors, self._distances(query, neighbors)):
+                d = float(d)
                 if len(best) < ef or (d, neighbor) < (-best[0][0], -best[0][1]):
                     heapq.heappush(candidates, (d, neighbor))
                     heapq.heappush(best, (-d, -neighbor))
@@ -246,3 +245,20 @@ class HNSW:
         """Restore an index saved with save()."""
         from .storage import load_index
         return load_index(path, cls)
+
+    def _distances(self, query, ids):
+        """Compute a neighborhood's distances in one NumPy operation."""
+        if not ids:
+            return np.empty(0, dtype=np.float64)
+        matrix = np.asarray([self.nodes[j].vector for j in ids], dtype=np.float64)
+        q = np.asarray(query, dtype=np.float64)
+        if self.metric == "l2":
+            delta = matrix - q
+            return np.einsum("ij,ij->i", delta, delta)
+        norms = np.linalg.norm(matrix, axis=1)
+        qnorm = np.linalg.norm(q)
+        if qnorm == 0:
+            return (norms != 0).astype(np.float64)
+        similarity = np.divide(matrix @ q, norms * qnorm,
+                               out=np.zeros(len(ids)), where=norms != 0)
+        return 1 - np.clip(similarity, -1, 1)
