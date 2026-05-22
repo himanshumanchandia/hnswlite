@@ -70,10 +70,10 @@ class HNSW:
         changed = True
         while changed:
             changed = False
-            for neighbor in sorted(self.nodes[current].neighbors[level]):
-                d = self._distance(query, self.nodes[neighbor].vector)
+            neighbors = sorted(self.nodes[current].neighbors[level])
+            for neighbor, d in zip(neighbors, self._distances(query, neighbors)):
                 if d < current_dist:
-                    current, current_dist, changed = neighbor, d, True
+                    current, current_dist, changed = neighbor, float(d), True
         return current
 
     def _search_layer(self, query: np.ndarray, entries: Iterable[int], ef: int,
