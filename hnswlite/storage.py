@@ -43,6 +43,11 @@ def load_index(path, cls):
     for vector, layers in zip(vectors, meta["links"]):
         vector = index._validate_vector(vector).copy()
         vector.flags.writeable = False
+        if not isinstance(layers, list) or not layers or any(
+            not isinstance(layer, list) or any(type(j) is not int for j in layer)
+            or len(set(layer)) != len(layer) for layer in layers
+        ):
+            raise ValueError("invalid stored adjacency lists")
         index.nodes.append(Node(vector, len(layers) - 1, [set(layer) for layer in layers]))
     index.entry_point = meta["entry_point"]
     index.max_level = meta["max_level"]
