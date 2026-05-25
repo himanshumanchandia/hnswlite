@@ -13,6 +13,7 @@ import numpy as np
 # Allow running this file directly from a source checkout without installation.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from hnswlite import HNSW
+from benchmarks.datasets import load_vectors
 
 
 def exact_topk(data, queries, k):
@@ -30,6 +31,8 @@ def recall_at_k(predicted, truth, k):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--base", help="local .npy or .fvecs base vectors")
+    parser.add_argument("--query-file", help="local .npy or .fvecs queries")
     parser.add_argument("--n", type=int, default=10000)
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--queries", type=int, default=200)
@@ -37,8 +40,16 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
-    data = rng.normal(size=(args.n, args.dim)).astype(np.float32)
-    queries = rng.normal(size=(args.queries, args.dim)).astype(np.float32)
+    if min(args.n, args.dim, args.queries, args.k) < 1:
+        parser.error("sizes and k must be positive")
+    if bool(args.base) != bool(args.query_file):
+        parser.error("provide both --base and --query-file")
+    data = load_vectors(args.base)[:args.n] if args.base else rng.normal(size=(args.n, args.dim)).astype(np.float32)
+    queries = load_vectors(args.query_file)[:args.queries] if args.query_file else rng.normal(size=(args.queries, args.dim)).astype(np.float32)
+    args.n, args.dim = data.shape
+    args.queries = len(queries)
+    if queries.shape[1] != args.dim or args.k > args.n:
+        parser.error("dataset dimension mismatch or k exceeds vector count")
 
     index = HNSW(args.dim, M=16, ef_construction=200, ef_search=100, seed=args.seed)
     start = time.perf_counter()
