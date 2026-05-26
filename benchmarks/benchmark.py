@@ -37,6 +37,10 @@ def main():
     parser.add_argument("--dim", type=int, default=64)
     parser.add_argument("--queries", type=int, default=200)
     parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--M", type=int, default=16)
+    parser.add_argument("--ef-construction", type=int, default=100)
+    parser.add_argument("--ef-search", type=int, default=100)
+    parser.add_argument("--selection", choices=["nearest", "diverse"], default="diverse")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
@@ -51,7 +55,7 @@ def main():
     if queries.shape[1] != args.dim or args.k > args.n:
         parser.error("dataset dimension mismatch or k exceeds vector count")
 
-    index = HNSW(args.dim, M=16, ef_construction=200, ef_search=100, seed=args.seed)
+    index = HNSW(args.dim, M=args.M, ef_construction=args.ef_construction, ef_search=args.ef_search, seed=args.seed, selection=args.selection)
     start = time.perf_counter()
     index.add_items(data)
     build_s = time.perf_counter() - start
