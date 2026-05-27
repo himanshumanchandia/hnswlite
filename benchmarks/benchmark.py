@@ -4,6 +4,8 @@ Example: python benchmarks/benchmark.py --n 10000 --dim 64 --queries 200
 For the requested million-vector experiment, increase --n to 1000000.
 """
 import argparse
+import json
+import platform
 import sys
 import time
 from pathlib import Path
@@ -42,6 +44,7 @@ def main():
     parser.add_argument("--ef-search", type=int, default=100)
     parser.add_argument("--selection", choices=["nearest", "diverse"], default="diverse")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output", type=Path, help="write JSON benchmark report")
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
     if min(args.n, args.dim, args.queries, args.k) < 1:
@@ -60,9 +63,12 @@ def main():
     index.add_items(data)
     build_s = time.perf_counter() - start
 
-    start = time.perf_counter()
-    predicted = [index.query(q, args.k) for q in queries]
-    query_s = time.perf_counter() - start
+    samples, predicted = [], []
+    for q in queries:
+        start = time.perf_counter()
+        predicted.append(index.query(q, args.k))
+        samples.append(1000 * (time.perf_counter() - start))
+    query_s = sum(samples) / 1000
     predicted_ids = [[i for i, _ in row] for row in predicted]
 
     # Exact ground truth is intentionally computed after indexing and can be
@@ -76,6 +82,17 @@ def main():
     print(f"build_seconds={build_s:.3f}")
     print(f"mean_query_ms={1000 * query_s / args.queries:.3f}")
     print(f"recall@{args.k}={recall:.4f}")
+    result = {"vectors": args.n, "dimension": args.dim, "queries": args.queries,
+              "k": args.k, "M": args.M, "ef_construction": args.ef_construction,
+              "ef_search": args.ef_search, "selection": args.selection, "seed": args.seed,
+              "dataset": str(args.base or "synthetic Gaussian"), "build_seconds": build_s,
+              "mean_query_ms": float(np.mean(samples)), "p50_query_ms": float(np.median(samples)),
+              "p95_query_ms": float(np.percentile(samples, 95)), "recall": recall,
+              "ground_truth_queries": len(truth), "python": platform.python_version(),
+              "numpy": np.__version__, "platform": platform.platform(), "graph": index.stats()}
+    print(f"p95_query_ms={result['p95_query_ms']:.3f}")
+    if args.output:
+        args.output.write_text(json.dumps(result, indent=2) + "\n")
 
     try:
         import faiss
