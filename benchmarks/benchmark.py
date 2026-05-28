@@ -99,12 +99,33 @@ def main():
     except ImportError:
         print("FAISS comparison skipped (install faiss-cpu to enable).")
         return
-    baseline = faiss.IndexFlatL2(args.dim)
-    baseline.add(data)
+    faiss.omp_set_num_threads(1)
+    exact = faiss.IndexFlatL2(args.dim)
+    exact.add(data)
+    approx = faiss.IndexHNSWFlat(args.dim, args.M)
+    approx.hnsw.efConstruction = args.ef_construction
+    approx.hnsw.efSearch = args.ef_search
     start = time.perf_counter()
-    baseline.search(queries, args.k)
-    faiss_ms = 1000 * (time.perf_counter() - start) / args.queries
-    print(f"faiss_exact_mean_query_ms={faiss_ms:.3f}")
+    approx.add(data)
+    faiss_build = time.perf_counter() - start
+
+    def measure(baseline):
+        predictions, durations = [], []
+        for row in queries:
+            start = time.perf_counter()
+            _, ids = baseline.search(row.reshape(1, -1), args.k)
+            durations.append(1000 * (time.perf_counter() - start))
+            predictions.append(ids[0])
+        return {"mean_query_ms": float(np.mean(durations)),
+                "p95_query_ms": float(np.percentile(durations, 95)),
+                "recall": recall_at_k(predictions[:len(truth)], truth, args.k)}
+
+    result["faiss_version"] = faiss.__version__
+    result["faiss_exact"] = measure(exact)
+    result["faiss_hnsw"] = {"build_seconds": faiss_build, **measure(approx)}
+    print(json.dumps({"faiss_exact": result["faiss_exact"], "faiss_hnsw": result["faiss_hnsw"]}, indent=2))
+    if args.output:
+        args.output.write_text(json.dumps(result, indent=2) + "\n")
 
 
 if __name__ == "__main__":
