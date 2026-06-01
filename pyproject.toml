@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hnswlite"
-version = "0.1.0"
+version = "0.2.0"
 description = "A compact educational HNSW approximate nearest-neighbor index"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,3 +17,6 @@ benchmark = ["faiss-cpu>=1.7.4"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["hnswlite*"]
