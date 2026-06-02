@@ -1,31 +1,19 @@
 # hnswlite
 
-A compact, readable implementation of **Hierarchical Navigable Small World (HNSW)** approximate nearest-neighbor search in Python and NumPy.
+A compact educational implementation of Hierarchical Navigable Small World
+(HNSW) approximate nearest-neighbor search, built from scratch in Python and
+NumPy. An index stores float32 vectors and traverses a graph instead of
+scanning every vector for each query.
 
-> Status: educational implementation. It is designed to make the core graph-search ideas understandable, not to replace production vector databases. Benchmark numbers must be generated on the machine running the benchmark.
+## Install and run
 
-## Features
-
-- Multi-layer proximity graph with randomized node levels
-- Greedy navigation through upper layers
-- Best-first candidate search at the base layer
-- Incremental insertion and configurable `M`, `ef_construction`, and `ef_search`
-- Squared L2 and cosine distance
-- Reproducible random-level generation via a seed
-- Unit tests and a benchmark against exact search, with optional FAISS timing
-
-## Install
+Requires Python 3.10+ and NumPy.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/hnswlite.git
-cd hnswlite
-python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
-pip install -e ".[test,benchmark]"
+python -m pip install -e .
+python -m unittest discover -s tests -v
+python examples/quickstart.py
 ```
-
-For a minimal install, use `pip install -e .`. FAISS is optional; on some platforms its package availability may vary.
 
 ## Quick start
 
@@ -33,51 +21,81 @@ For a minimal install, use `pip install -e .`. FAISS is optional; on some platfo
 import numpy as np
 from hnswlite import HNSW
 
-vectors = np.random.default_rng(7).normal(size=(5_000, 64)).astype(np.float32)
-index = HNSW(dim=64, M=16, ef_construction=200, ef_search=80, metric="l2")
-index.add_items(vectors)
+vectors = np.random.default_rng(7).normal(size=(300, 16)).astype(np.float32)
+index = HNSW(dim=16, M=8, ef_construction=50, ef_search=40)
+ids = index.add_items(vectors)
+print(index.query(vectors[13], k=5))  # (ID, squared L2 distance)
+print(index.query_items(vectors[:3], k=5))
+print(index.stats())
 
-query = vectors[17] + 0.01
-for item_id, distance in index.query(query, k=10):
-    print(item_id, distance)
+index.save("vectors.npz")
+restored = HNSW.load("vectors.npz")
+assert restored.query(vectors[13]) == index.query(vectors[13])
 ```
 
-IDs are assigned in insertion order. Distances are squared L2 values for `metric="l2"` and `1 - cosine_similarity` for `metric="cosine"`.
+## How it works
 
-## Parameters
+1. Sample a geometric random level for each inserted vector.
+2. Descend the upper layers by greedily moving closer to the new vector.
+3. Search each remaining layer with a bounded candidate heap.
+4. Connect to locally diverse neighbors; prune overloaded adjacency lists.
+5. For queries, descend from the entry point and perform best-first search
+   at the base layer, returning the closest candidates.
 
-| Parameter | Meaning | Typical trade-off |
-|---|---|---|
-| `M` | Maximum neighbors retained per node on upper layers | Higher values use more memory and can improve recall |
-| `ef_construction` | Candidate-list size during insertion | Higher values generally improve graph quality but slow building |
-| `ef_search` | Default candidate-list size during queries | Higher values generally improve recall but increase latency |
-| `metric` | `l2` or `cosine` | Must match the intended similarity measure |
+The distance functions support squared L2 and cosine distance
+(0 for two zero vectors, 1 for a single zero vector). Neighborhood distance
+batches use NumPy. A fixed seed and deterministic tie ordering make results
+reproducible.
 
-The implementation uses a simplified nearest-first neighbor selection policy. Production HNSW implementations commonly use a diversity heuristic when pruning connections, along with optimized memory layouts and vectorized distance calculations. Those differences matter for large-scale performance.
+| Option | Effect |
+|---|---|
+| M | Upper-layer degree limit; base layer allows 2M |
+| ef_construction | Insertion candidate budget |
+| ef_search | Query candidate budget; effective value is at least k |
+| selection | Diverse or nearest-first neighbor selection |
+| metric | l2 or cosine |
 
-## Tests
+Higher budgets generally trade more computation for better recall. Graph links
+are directed after pruning. IDs are contiguous insertion-order integers.
+
+## Benchmarks
 
 ```bash
-pytest -q
+python benchmarks/benchmark.py --n 1000 --dim 32 --queries 50 --M 8 --ef-construction 50 --ef-search 50 --output results.json
+python benchmarks/sweep.py --n 1000 --dim 32 --queries 50
 ```
 
-## Benchmark
+Recall@k is the mean fraction of true nearest neighbors retrieved, using a
+NumPy exact search for ground truth. The first 200 queries are used for
+ground truth when more are provided. Latency is measured per query rather
+than dividing a batch search time.
+
+Install optional FAISS support with `python -m pip install -e ".[benchmark]"`.
+The harness then compares FAISS IndexFlatL2 and IndexHNSWFlat using one thread
+and matching M/ef settings. Different implementations have different graph
+construction and pruning details, so equal settings do not imply equal recall.
+
+To benchmark public SIFT-style vector data obtained separately, supply local
+fvecs base and query files (or NPY matrices):
 
 ```bash
-python benchmarks/benchmark.py --n 10000 --dim 64 --queries 200 --k 10
+python benchmarks/benchmark.py --base sift_base.fvecs --query-file sift_query.fvecs --n 10000 --queries 100 --output sift-results.json
 ```
 
-Scale up with `--n 100000` or `--n 1000000`. Exact ground-truth calculation is quadratic in the number of vectors and can become expensive, so use a representative query subset for very large datasets. The script prints build time, mean query latency, and recall@k. If `faiss-cpu` is installed, it also reports exact FAISS query latency.
-
-For a fair comparison, record the CPU, RAM, Python/NumPy/FAISS versions, vector count, dimensions, metric, and all HNSW parameters. Compare approximate HNSW recall against exact ground truth; comparing HNSW only with FAISS `IndexFlatL2` latency is not an apples-to-apples approximate-index comparison. A stronger follow-up experiment is to compare with FAISS `IndexHNSWFlat` using matched graph/search parameters.
+Only datasets actually tested should be reported as measured results. See
+[BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) for the verified local run.
+Million-vector runs can be slow and memory-intensive; this is not a performance
+claim or production index.
 
 ## Limitations
 
-- In-memory index; no persistence or deletion API yet.
-- Single-threaded Python implementation.
-- Simplified neighbor selection and no SIMD acceleration.
-- Intended as an algorithm-learning project, not a production database.
+- Single-threaded Python graph traversal; no deletion or concurrent writes.
+- In-memory Python adjacency sets incur substantial overhead.
+- Persistence stores a versioned JSON adjacency structure and NumPy vector
+  matrix without pickle; only open trusted index files.
+- Approximate graph search may miss true nearest neighbors.
+- FAISS is optional; public dataset files are not bundled.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See LICENSE.
