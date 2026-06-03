@@ -1,0 +1,39 @@
+{
+  "vectors": 1000,
+  "dimension": 32,
+  "queries": 50,
+  "k": 10,
+  "M": 8,
+  "ef_construction": 50,
+  "ef_search": 50,
+  "selection": "diverse",
+  "seed": 42,
+  "dataset": "synthetic Gaussian",
+  "build_seconds": 4.266067927999984,
+  "mean_query_ms": 0.7014913599994088,
+  "p50_query_ms": 0.6890204999763228,
+  "p95_query_ms": 0.8243586500299216,
+  "recall": 0.9840000000000001,
+  "ground_truth_queries": 50,
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "graph": {
+    "size": 1000,
+    "dimension": 32,
+    "max_level": 3,
+    "nodes_per_layer": [
+      1000,
+      132,
+      15,
+      2
+    ],
+    "links_per_layer": [
+      16000,
+      1056,
+      120,
+      2
+    ],
+    "vector_bytes": 128000
+  }
+}
